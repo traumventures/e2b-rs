@@ -103,8 +103,8 @@ fn instructions(text: &str) -> Result<Vec<Instruction>> {
     let mut open: Option<(usize, String)> = None;
     for (n, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
         let trimmed = line.trim();
-        if trimmed.starts_with('#') {
-            let directive = trimmed[1..].trim().to_ascii_lowercase().replace(' ', "");
+        if let Some(comment) = trimmed.strip_prefix('#') {
+            let directive = comment.trim().to_ascii_lowercase().replace(' ', "");
             if out.is_empty() && directive.starts_with("escape=") && directive != "escape=\\" {
                 return Err(wrong(n + 1, "another escape character is not supported"));
             }
@@ -160,14 +160,14 @@ fn split(text: &str) -> Option<Vec<String>> {
     while let Some(c) = chars.next() {
         match (quote, c) {
             (Some(q), c) if c == q => quote = None,
-            (Some('\''), c) => word.get_or_insert_default().push(c),
+            (Some('\''), c) => word.get_or_insert_with(String::new).push(c),
             (None, '"' | '\'') => {
                 quote = Some(c);
-                word.get_or_insert_default();
+                word.get_or_insert_with(String::new);
             }
-            (_, '\\') => word.get_or_insert_default().push(chars.next()?),
+            (_, '\\') => word.get_or_insert_with(String::new).push(chars.next()?),
             (None, c) if c.is_whitespace() => out.extend(word.take()),
-            (_, c) => word.get_or_insert_default().push(c),
+            (_, c) => word.get_or_insert_with(String::new).push(c),
         }
     }
     out.extend(word);
