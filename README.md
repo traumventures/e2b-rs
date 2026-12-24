@@ -71,9 +71,10 @@ official SDKs offer as a static method takes an id, with a `_by_id` suffix.
 | `CommandHandle.wait`, `kill`, `disconnect`, `sendStdin`, `closeStdin`, `stdout`, `stderr`, `pid` | the same, plus `next_output()` to read the output as a stream and `wait_raw()`, which does not fail on a non-zero exit |
 | `files.read`, `write`, `writeFiles`, `list(path, { depth })`, `exists`, `getInfo`, `makeDir`, `rename`, `remove`, `watchDir` | `read` / `read_to_string` / `read_as`, `write` / `write_as` / `write_with` (user and metadata), `write_files`, `list(path, depth)`, `exists`, `get_info`, `make_dir`, `rename`, `remove`, `watch_dir(path, recursive, timeout)` |
 | `pty.create`, `sendInput`, `resize`, `kill`, `connect` | the same |
-| error classes | `Error::{CommandExit, Timeout, SandboxNotFound, SandboxNotRunning, FileNotFound, NotFound, InvalidArgument, Authentication, RateLimit, NotEnoughSpace, Template, Api, Sandbox, ..}`; `err.kind()` returns the JS class name (`"CommandExitError"`, …) |
+| `Template.build`, `buildInBackground`, `getBuildStatus`, `exists`, `delete` | `Template::from_image` / `from_template` / `from_dockerfile(text)`, `context(dir)`, `copy`, `run_cmd`, `apt_install`, `set_envs`, `set_workdir`, `set_user`, `set_start_cmd`, `set_ready_cmd`; `template.build(name, BuildOptions, &config)`, `build_in_background`, `Template::build_status`, `exists`, `delete`. Private registries, `.dockerignore`, tags after a build and the language presets are not implemented |
+| error classes | `Error::{Build, FileUpload, CommandExit, Timeout, SandboxNotFound, SandboxNotRunning, FileNotFound, NotFound, InvalidArgument, Authentication, RateLimit, NotEnoughSpace, Template, Api, Sandbox, ..}`; `err.kind()` returns the JS class name (`"CommandExitError"`, …) |
 
-These are not implemented yet: `Template` (the builder), `Volume`, `Secret`,
+These are not implemented yet: `Volume`, `Secret`,
 snapshots and `fork`, `updateNetwork`, signed upload and download URLs, git
 helpers (run `git` with `commands.run`) and the MCP gateway.
 

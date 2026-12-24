@@ -34,6 +34,12 @@ pub enum Error {
     /// Template is incompatible with a requested feature (`TemplateError`).
     #[error("template error: {0}")]
     Template(String),
+    /// A template build failed (`BuildError`).
+    #[error("template build failed: {0}")]
+    Build(String),
+    /// The files of a template could not be read or uploaded (`FileUploadError`).
+    #[error("template files: {0}")]
+    FileUpload(String),
     /// Error response from the E2B API.
     #[error("E2B API error {status}: {message}")]
     Api {
@@ -89,6 +95,8 @@ impl Error {
             Error::RateLimit(_) => "RateLimitError",
             Error::NotEnoughSpace(_) => "NotEnoughSpaceError",
             Error::Template(_) => "TemplateError",
+            Error::Build(_) => "BuildError",
+            Error::FileUpload(_) => "FileUploadError",
             Error::Api { .. } | Error::Sandbox { .. } | Error::Protocol(_) => "SandboxError",
             Error::Http(_) => "Error",
         }

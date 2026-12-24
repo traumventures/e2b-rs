@@ -26,6 +26,7 @@ mod error;
 mod filesystem;
 pub mod proto;
 mod sandbox;
+mod template;
 
 pub use api::{SandboxInfo, SandboxLifecycleInfo, SandboxMetrics, SandboxState};
 pub use commands::{CommandHandle, CommandOptions, CommandResult, Commands, Output, OutputCallback, ProcessInfo, Pty, PtyOptions, PtySize};
@@ -35,3 +36,6 @@ pub use filesystem::{
     EntryInfo, FileType, Filesystem, FilesystemEvent, FilesystemEventType, WatchHandle, WriteEntry, WriteInfo, WriteOptions,
 };
 pub use sandbox::{NetworkOptions, OnTimeout, Sandbox, SandboxOptions, SandboxPaginator, SandboxQuery, DEFAULT_TEMPLATE};
+pub use template::{
+    BuildFailure, BuildInfo, BuildLogCallback, BuildLogEntry, BuildOptions, BuildState, BuildStatus, CopyOptions, Template,
+};
