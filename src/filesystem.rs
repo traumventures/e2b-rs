@@ -293,7 +293,7 @@ impl Filesystem {
             if !resp.status().is_success() {
                 return Err(http_error(resp, path).await);
             }
-            resp.json::<Vec<WriteInfo>>().await.map_err(|e| Error::from_reqwest(e, path))?
+            crate::body::json::<Vec<WriteInfo>>(resp, path).await?
         } else {
             self.write_multipart(&[WriteEntry::new(path, data)], user, Some(path), &opts.metadata)
                 .await?
@@ -343,7 +343,7 @@ impl Filesystem {
         if !resp.status().is_success() {
             return Err(http_error(resp, path.unwrap_or("/files")).await);
         }
-        resp.json::<Vec<WriteInfo>>().await.map_err(|e| Error::from_reqwest(e, "/files"))
+        crate::body::json::<Vec<WriteInfo>>(resp, "/files").await
     }
 
     /// Lists a directory. `depth` 1 lists direct children.

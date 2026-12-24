@@ -83,14 +83,14 @@ impl ApiClient {
     ) -> Result<(StatusCode, T)> {
         let resp = self.send(method, path, query, body).await?;
         let status = resp.status();
-        let v = resp.json::<T>().await.map_err(|e| Error::from_reqwest(e, path))?;
+        let v = crate::body::json::<T>(resp, path).await?;
         Ok((status, v))
     }
 }
 
 pub(crate) async fn api_error(resp: reqwest::Response) -> Error {
     let status = resp.status().as_u16();
-    let text = resp.text().await.unwrap_or_default();
+    let text = crate::body::error_text(resp).await;
     let (code, message) = match serde_json::from_str::<ApiErrorBody>(&text) {
         Ok(b) => (b.error_code, b.message.unwrap_or_else(|| text.clone())),
         Err(_) => (None, text.clone()),

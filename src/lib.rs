@@ -18,6 +18,7 @@
 //! ```
 
 mod api;
+mod body;
 mod commands;
 mod config;
 mod connect;

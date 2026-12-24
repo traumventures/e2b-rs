@@ -116,7 +116,7 @@ impl EnvdClient {
             502 => Ok(false),
             s => Err(Error::Sandbox {
                 code: s.to_string(),
-                message: resp.text().await.unwrap_or_default(),
+                message: crate::body::error_text(resp).await,
             }),
         }
     }
@@ -125,7 +125,7 @@ impl EnvdClient {
 /// Maps an envd HTTP (non-RPC) error response.
 pub(crate) async fn http_error(resp: reqwest::Response, path_ctx: &str) -> Error {
     let status = resp.status().as_u16();
-    let text = resp.text().await.unwrap_or_default();
+    let text = crate::body::error_text(resp).await;
     let message = serde_json::from_str::<serde_json::Value>(&text)
         .ok()
         .and_then(|v| v.get("message").and_then(|m| m.as_str()).map(str::to_string))

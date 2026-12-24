@@ -18,6 +18,8 @@ use crate::error::{Error, Result};
 
 const FLAG_COMPRESSED: u8 = 0x01;
 const FLAG_END_STREAM: u8 = 0x02;
+/// The longest frame of a stream; envd sends output in pieces of 32 KiB. The header could announce 4 GiB.
+const LARGEST_FRAME: usize = 16 << 20;
 
 #[derive(Clone)]
 pub(crate) struct RpcClient {
@@ -56,7 +58,7 @@ fn code_from_http(status: u16) -> &'static str {
 /// Turns a non-200 Connect response into an [`Error`].
 async fn error_from_response(resp: reqwest::Response) -> Error {
     let status = resp.status().as_u16();
-    let body = resp.text().await.unwrap_or_default();
+    let body = crate::body::error_text(resp).await;
     match serde_json::from_str::<ConnectError>(&body) {
         Ok(e) if !e.code.is_empty() => Error::from_rpc(&e.code, e.message),
         _ => {
@@ -99,7 +101,7 @@ impl RpcClient {
         if !resp.status().is_success() {
             return Err(error_from_response(resp).await);
         }
-        let bytes = resp.bytes().await.map_err(|e| Error::from_reqwest(e, path))?;
+        let bytes = crate::body::bytes(resp, crate::body::LARGEST_ANSWER, path).await?;
         Resp::decode(bytes).map_err(|e| Error::Protocol(format!("decode {path}: {e}")))
     }
 
@@ -182,6 +184,10 @@ impl<T: Message + Default> RpcStream<T> {
             if self.buf.len() >= 5 {
                 let flags = self.buf[0];
                 let len = u32::from_be_bytes([self.buf[1], self.buf[2], self.buf[3], self.buf[4]]) as usize;
+                if len > LARGEST_FRAME {
+                    self.done = true;
+                    return Some(Err(Error::Protocol(format!("{}: a frame of {len} bytes", self.path))));
+                }
                 if self.buf.len() >= 5 + len {
                     self.buf.advance(5);
                     let frame = self.buf.split_to(len).freeze();
@@ -269,6 +275,15 @@ mod tests {
         assert_eq!(pid(s.next().await.unwrap().unwrap()), 7);
         assert_eq!(pid(s.next().await.unwrap().unwrap()), 8);
         assert!(s.next().await.is_none());
+        assert!(s.next().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn an_endless_frame_is_an_error() {
+        let mut head = frame(0, &[]);
+        head[1..5].copy_from_slice(&u32::MAX.to_be_bytes());
+        let mut s = stream_of(vec![head]);
+        assert!(matches!(s.next().await, Some(Err(Error::Protocol(_)))));
         assert!(s.next().await.is_none());
     }
 

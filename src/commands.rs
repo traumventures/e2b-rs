@@ -16,6 +16,9 @@ use crate::proto::process as pb;
 
 const SVC: &str = "process.Process";
 
+/// What a piece of output counts at least towards [`CommandOptions::max_output`].
+const SMALLEST_PIECE: usize = 64;
+
 /// Callback receiving decoded output chunks.
 pub type OutputCallback = Arc<dyn Fn(&str) + Send + Sync>;
 
@@ -30,6 +33,10 @@ pub struct CommandOptions {
     pub timeout: Option<Duration>,
     /// Keep stdin open so [`CommandHandle::send_stdin`] works (envd >= 0.3.0).
     pub stdin: bool,
+    /// Kills the command when it says more than so many bytes, standard output and error together;
+    /// [`CommandHandle::wait`] then fails with [`Error::OutputLimit`]. `None` = no limit, as in the official SDKs: then a
+    /// command can fill the memory of this process.
+    pub max_output: Option<usize>,
     pub on_stdout: Option<OutputCallback>,
     pub on_stderr: Option<OutputCallback>,
 }
@@ -42,6 +49,7 @@ impl std::fmt::Debug for CommandOptions {
             .field("user", &self.user)
             .field("timeout", &self.timeout)
             .field("stdin", &self.stdin)
+            .field("max_output", &self.max_output)
             .finish_non_exhaustive()
     }
 }
@@ -68,6 +76,10 @@ impl CommandOptions {
     }
     pub fn stdin(mut self, on: bool) -> Self {
         self.stdin = on;
+        self
+    }
+    pub fn max_output(mut self, bytes: usize) -> Self {
+        self.max_output = Some(bytes);
         self
     }
     pub fn on_stdout(mut self, f: impl Fn(&str) + Send + Sync + 'static) -> Self {
@@ -250,7 +262,7 @@ impl Commands {
                 Some(opts.timeout.unwrap_or(DEFAULT_PROCESS_TIMEOUT)),
             )
             .await?;
-        self.handle_from_stream(stream, |r| r.event, opts.on_stdout, opts.on_stderr, None)
+        self.handle_from_stream(stream, |r| r.event, opts.on_stdout, opts.on_stderr, None, opts.max_output)
             .await
     }
 
@@ -268,7 +280,7 @@ impl Commands {
                 Some(opts.timeout.unwrap_or(DEFAULT_PROCESS_TIMEOUT)),
             )
             .await?;
-        self.handle_from_stream(stream, |r| r.event, opts.on_stdout, opts.on_stderr, None)
+        self.handle_from_stream(stream, |r| r.event, opts.on_stdout, opts.on_stderr, None, opts.max_output)
             .await
     }
 
@@ -279,6 +291,7 @@ impl Commands {
         on_stdout: Option<OutputCallback>,
         on_stderr: Option<OutputCallback>,
         on_pty: Option<OutputCallback>,
+        max_output: Option<usize>,
     ) -> Result<CommandHandle> {
         use pb::process_event::Event;
         // The first non-keepalive event must be `start`.
@@ -297,34 +310,49 @@ impl Commands {
         let (tx, rx) = mpsc::unbounded_channel();
         let collected = Arc::new(Mutex::new((Vec::new(), Vec::new())));
         let col = collected.clone();
+        let commands = self.clone();
         let task = tokio::spawn(async move {
             use pb::process_event::data_event::Output as O;
+            let mut said = 0usize;
             while let Some(msg) = stream.next().await {
                 let Some(ev) = event_of(msg?).and_then(|e| e.event) else { continue };
                 match ev {
-                    Event::Data(d) => match d.output {
-                        Some(O::Stdout(b)) => {
-                            col.lock().unwrap().0.extend_from_slice(&b);
-                            if let Some(cb) = &on_stdout {
-                                cb(&String::from_utf8_lossy(&b));
+                    Event::Data(d) => {
+                        if let Some(limit) = max_output {
+                            // A piece costs memory here even when it is empty.
+                            said += d.output.as_ref().map_or(0, |o| match o {
+                                O::Stdout(b) | O::Stderr(b) | O::Pty(b) => b.len().max(SMALLEST_PIECE),
+                            });
+                            if said > limit {
+                                drop(stream);
+                                let _ = commands.kill(pid).await;
+                                return Err(Error::OutputLimit(limit));
                             }
-                            let _ = tx.send(Output::Stdout(b));
                         }
-                        Some(O::Stderr(b)) => {
-                            col.lock().unwrap().1.extend_from_slice(&b);
-                            if let Some(cb) = &on_stderr {
-                                cb(&String::from_utf8_lossy(&b));
+                        match d.output {
+                            Some(O::Stdout(b)) => {
+                                col.lock().unwrap().0.extend_from_slice(&b);
+                                if let Some(cb) = &on_stdout {
+                                    cb(&String::from_utf8_lossy(&b));
+                                }
+                                let _ = tx.send(Output::Stdout(b));
                             }
-                            let _ = tx.send(Output::Stderr(b));
-                        }
-                        Some(O::Pty(b)) => {
-                            if let Some(cb) = &on_pty {
-                                cb(&String::from_utf8_lossy(&b));
+                            Some(O::Stderr(b)) => {
+                                col.lock().unwrap().1.extend_from_slice(&b);
+                                if let Some(cb) = &on_stderr {
+                                    cb(&String::from_utf8_lossy(&b));
+                                }
+                                let _ = tx.send(Output::Stderr(b));
                             }
-                            let _ = tx.send(Output::Pty(b));
+                            Some(O::Pty(b)) => {
+                                if let Some(cb) = &on_pty {
+                                    cb(&String::from_utf8_lossy(&b));
+                                }
+                                let _ = tx.send(Output::Pty(b));
+                            }
+                            None => {}
                         }
-                        None => {}
-                    },
+                    }
                     Event::End(end) => {
                         let c = col.lock().unwrap();
                         return Ok(CommandResult {
@@ -493,7 +521,7 @@ impl Pty {
             )
             .await?;
         self.commands
-            .handle_from_stream(stream, |r| r.event, None, None, opts.on_data)
+            .handle_from_stream(stream, |r| r.event, None, None, opts.on_data, None)
             .await
     }
 
@@ -511,7 +539,7 @@ impl Pty {
             )
             .await?;
         self.commands
-            .handle_from_stream(stream, |r| r.event, None, None, opts.on_data)
+            .handle_from_stream(stream, |r| r.event, None, None, opts.on_data, None)
             .await
     }
 

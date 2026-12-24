@@ -82,6 +82,9 @@ Timeouts follow the official SDKs: a request times out after 60 s. A command,
 PTY or watch stream stops after 60 s unless you set `timeout`.
 `Duration::ZERO` means no limit.
 
+`CommandOptions::max_output` kills a command that says more than so many bytes; without it the output is collected
+whatever its size. Other answers of a sandbox are read up to 16 MiB, files as a whole.
+
 ## Tests
 
 ```sh

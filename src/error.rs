@@ -8,6 +8,9 @@ pub enum Error {
     /// A command finished with a non-zero exit code (`CommandExitError`).
     #[error("command exited with code {}{}", .0.exit_code, .0.error.as_deref().map(|e| format!(": {e}")).unwrap_or_default())]
     CommandExit(Box<CommandResult>),
+    /// A command said more than [`CommandOptions::max_output`](crate::CommandOptions::max_output) and was killed.
+    #[error("the command said more than {0} bytes")]
+    OutputLimit(usize),
     /// Request or operation timed out (`TimeoutError`).
     #[error("timeout: {0}")]
     Timeout(String),
@@ -97,7 +100,7 @@ impl Error {
             Error::Template(_) => "TemplateError",
             Error::Build(_) => "BuildError",
             Error::FileUpload(_) => "FileUploadError",
-            Error::Api { .. } | Error::Sandbox { .. } | Error::Protocol(_) => "SandboxError",
+            Error::Api { .. } | Error::Sandbox { .. } | Error::Protocol(_) | Error::OutputLimit(_) => "SandboxError",
             Error::Http(_) => "Error",
         }
     }
